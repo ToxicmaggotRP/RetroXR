@@ -17,7 +17,7 @@ var _focused := false
 ## Attach to the TV's screen mesh. The Area3D inherits its transform and scale.
 func setup(browser: Object, screen_mesh: MeshInstance3D) -> void:
 	_browser = browser
-	collision_layer = POINTER_LAYER
+	collision_layer |= POINTER_LAYER
 	collision_mask = 0
 	if screen_mesh == null or screen_mesh.mesh == null:
 		push_warning("[TVWebSurface] no screen mesh; browser input is unavailable")
@@ -52,15 +52,14 @@ static func screen_to_pixel(local: Vector2, screen_size: Vector2,
 	var v := 0.5 - local.y / screen_size.y
 	if u < 0.0 or u > 1.0 or v < 0.0 or v > 1.0:
 		return Vector2(-1.0, -1.0)
-	return Vector2(u * float(texture_size.x), v * float(texture_size.y))
+	return Vector2(u * float(texture_size.x - 1), v * float(texture_size.y - 1))
 
 
 func pointer_event(event: XRToolsPointerEvent) -> void:
 	if _browser == null or not _browser.has_method("forward_mouse_motion_event"):
 		return
-	var pixel := screen_to_pixel(
-		Vector2(to_local(event.position).x, to_local(event.position).y),
-		_screen_size, _texture_size)
+	var local := to_local(event.position)
+	var pixel := screen_to_pixel(Vector2(local.x, local.y), _screen_size, _texture_size)
 	if pixel.x < 0.0:
 		if event.event_type == XRToolsPointerEvent.Type.EXITED:
 			_release_left(pixel)
