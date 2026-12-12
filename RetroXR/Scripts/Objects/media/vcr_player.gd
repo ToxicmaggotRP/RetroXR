@@ -1281,13 +1281,20 @@ func _pump_web_audio() -> void:
 	_web_emitter.set_volume(_volume_linear)
 	var unit := float(tv.call("get_audio_unit_size")) if tv.has_method("get_audio_unit_size") else -1.0
 	_web_emitter.unit_size = unit if unit > 0.0 else UNIT_SIZE
+	_web_emitter.set_channel_gains(
+		1.0 if _feed_left >= 0 else 0.0,
+		1.0 if _feed_right >= 0 else 0.0)
 	if tv.has_method("get_speaker_positions"):
 		var speakers: PackedVector3Array = tv.call("get_speaker_positions")
 		if speakers.size() >= 2:
-			_web_emitter.set_speaker_positions(speakers[0], speakers[1])
+			var left_pos: Vector3 = speakers[_feed_left] if _feed_left >= 0 else speakers[0]
+			var right_pos: Vector3 = speakers[_feed_right] if _feed_right >= 0 else speakers[1]
+			_web_emitter.set_speaker_positions(left_pos, right_pos)
 		else:
+			_web_emitter.clear_speaker_positions()
 			_web_emitter.set_emit_position(tv.global_position)
 	else:
+		_web_emitter.clear_speaker_positions()
 		_web_emitter.set_emit_position(tv.global_position)
 	if tv.has_method("is_sound_external") and tv.is_sound_external():
 		_web_emitter.clear_emit_direction()
