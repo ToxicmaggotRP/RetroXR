@@ -46,6 +46,8 @@ func _ensure_ui_connected() -> void:
 	ui.vcr_param_changed.connect(_on_vcr_param_changed)
 	ui.close_requested.connect(hide_panel)
 	ui.ignore_gravity_toggled.connect(_on_ignore_gravity_toggled)
+	ui.web_open_requested.connect(_on_web_open_requested)
+	ui.web_command_requested.connect(_on_web_command_requested)
 	_ui_connected = true
 
 
@@ -62,7 +64,23 @@ func _populate() -> void:
 	ui.populate(_vcr.vcr_effect_enabled, _vcr.scan_speed, _vcr.get_ignore_gravity())
 	ui.populate_vcr(_vcr.get_vcr_params())
 	ui.populate_debug(_vcr.debug_state())
+	ui.populate_web(_vcr.get_web_url(), _vcr.web_available(), _vcr.is_web_active(), _vcr.get_web_status())
 	PowerMenuRows.ensure_in(ui, _vcr.power_input())
+
+
+func _on_web_open_requested(url: String) -> void:
+	if _vcr == null or not is_instance_valid(_vcr):
+		return
+	if not _vcr.open_web_url(url):
+		push_warning("[VCROptionsPanel] Web: " + _vcr.get_web_status())
+	_populate()
+
+
+func _on_web_command_requested(command: String) -> void:
+	if _vcr == null or not is_instance_valid(_vcr):
+		return
+	_vcr.web_command(command)
+	_populate()
 
 
 func _on_ignore_gravity_toggled(enabled: bool) -> void:
