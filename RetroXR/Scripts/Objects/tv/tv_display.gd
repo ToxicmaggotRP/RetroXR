@@ -294,7 +294,6 @@ func _pull_from_selected() -> bool:
 		host = null
 	var browser: Object = host.call("get_web_browser") if host != null \
 		and host.has_method("get_web_browser") else null
-	_sync_web_surface(browser)
 	var tex: Texture2D = null
 	# Being ON this input is not the same as SENDING a picture to it. The set
 	# files a machine on a video input as soon as any cord lands there, on
@@ -309,8 +308,10 @@ func _pull_from_selected() -> bool:
 	if host != null and host.has_method("get_video_texture"):
 		tex = host.get_video_texture()
 	if tex == null:
+		_clear_web_surface()
 		drop_sampled()
 		return false
+	_sync_web_surface(browser)
 
 	# A source may ask for a stage of its own — the VHS effect is one — and the set
 	# runs it in a material the set owns. It does not need to know what the stage
