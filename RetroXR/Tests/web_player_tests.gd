@@ -42,6 +42,10 @@ func _run() -> void:
 		Vector2(-1.0, -1.0), "pointer/rejects points outside the screen")
 	_eq(WEB_SURFACE_SCRIPT.screen_to_pixel(Vector2.ZERO, Vector2.ZERO, texture),
 		Vector2(-1.0, -1.0), "pointer/rejects zero-sized screens")
+	_ok(ClassDB.class_exists("CefTexture2D"),
+		"cef/native CefTexture2D class is loaded by the configured runtime")
+	_ok(bool(ProjectSettings.get_setting("godot_cef/audio/enable_audio_capture", false)),
+		"cef/audio capture is enabled for spatial playback")
 	await _test_browser_audio_generator()
 	_finish()
 
