@@ -104,6 +104,15 @@ var _wind_dir: int = 0
 ## How fast a wind runs, in tape seconds a second: a T-120 in two minutes.
 const WIND_SPEED := 60.0
 
+## Embedded browser mode reuses this deck's existing composite video/audio path.
+## Godot CEF is an optional desktop addon; it does not ship an Android runtime.
+const WEB_TEXTURE_SIZE := Vector2i(1280, 720)
+var _web_browser: Object = null
+var _web_emitter: SpatialAudioEmitter = null
+var _web_url := ""
+var _web_status := "Install Godot CEF to enable the Web tab."
+
+
 
 # Front-loading tape bay (insert ride, eject, grab hand-off, collision) — all owned
 # by the shared MediaSlot; see media_slot.gd. The tape rides in 10 cm and lies flat
@@ -462,6 +471,7 @@ func _process(delta: float) -> void:
 			_emitter.clear_speaker_positions()
 			_emitter.clear_emit_position()
 			_emitter.clear_emit_direction()
+	_pump_web_audio()
 	if _blank:
 		_run_blank(delta)
 	else:
@@ -1103,6 +1113,189 @@ func set_audio_volume(volume: float) -> void:
 	# Don't fight an active scan mute; it restores on scan exit.
 	if _scan_dir == 0:
 		_apply_volume()
+	if is_instance_valid(_web_emitter):
+		_web_emitter.set_volume(_volume_linear)
+
+
+## Whether the optional Godot CEF extension and captured-audio setting are present.
+## Checking both avoids silently playing web audio directly to the system output.
+func web_available() -> bool:
+	return ClassDB.class_exists("CefTexture2D") \
+		and bool(ProjectSettings.get_setting("godot_cef/audio/enable_audio_capture", false))
+
+
+## Validate a public HTTP(S) page URL. Relative URLs are not accepted; bare
+## hostnames are treated as HTTPS. Local files and non-web schemes are rejected.
+static func normalize_web_url(value: String) -> String:
+	var url := value.strip_edges()
+	if url.is_empty() or url.contains(" ") or url.contains("\n") or url.contains("\r"):
+		return ""
+	if not url.contains("://"):
+		url = "https://" + url
+	var lower := url.to_lower()
+	if not lower.begins_with("https://") and not lower.begins_with("http://"):
+		return ""
+	var authority := url.substr(url.find("://") + 3)
+	var host_end := authority.length()
+	for delimiter: String in ["/", "?", "#"]:
+		var at := authority.find(delimiter)
+		if at >= 0:
+			host_end = mini(host_end, at)
+	var host := authority.substr(0, host_end)
+	if host.is_empty() or host.contains("@"):
+		return ""
+	return url
+
+
+## Open a web page on this deck. The deck must already be cabled to a TV; the
+## TV's own selected-input logic decides when the texture and sound are visible.
+func open_web_url(value: String) -> bool:
+	var target := normalize_web_url(value)
+	if target.is_empty():
+		_web_status = "URL non valido: usa un indirizzo HTTP o HTTPS."
+		return false
+	if not web_available():
+		_web_status = "Godot CEF non installato o audio capture disabilitato. Consulta docs/dev/web-player.md."
+		return false
+	if _feed_video == false or not is_instance_valid(connected_tv):
+		_web_status = "Collega prima il VCR a un ingresso video della TV."
+		return false
+
+	close_web()
+	if is_playing:
+		stop()
+
+	var browser: Object = ClassDB.instantiate("CefTexture2D")
+	if browser == null or not (browser is Texture2D):
+		_web_status = "Godot CEF non ha creato CefTexture2D."
+		return false
+	browser.set("texture_size", WEB_TEXTURE_SIZE)
+	browser.set("enable_accelerated_osr", true)
+	if not browser.has_method("is_audio_capture_enabled") \
+			or not bool(browser.call("is_audio_capture_enabled")):
+		_web_status = "Godot CEF audio capture non attivo; la pagina non è stata aperta."
+		return false
+
+	var audio_stream: Variant = browser.call("create_audio_stream")
+	if not (audio_stream is AudioStreamGenerator):
+		_web_status = "Godot CEF non ha creato lo stream audio."
+		return false
+
+	var emitter := SpatialAudioEmitter.new()
+	emitter.name = "WebSpatialAudioEmitter"
+	emitter.force_builtin_backend = true
+	add_child(emitter)
+	if not emitter.set_generator_stream(audio_stream as AudioStreamGenerator):
+		emitter.queue_free()
+		_web_status = "Impossibile inizializzare l'uscita audio spaziale del browser."
+		return false
+	emitter.set_volume(0.0)
+
+	_web_browser = browser
+	_web_emitter = emitter
+	_web_url = target
+	_web_status = "Caricamento pagina…"
+	if browser.has_signal("loading_progress_changed"):
+		browser.connect("loading_progress_changed", _on_web_loading_progress)
+	if browser.has_signal("status_message_changed"):
+		browser.connect("status_message_changed", _on_web_status_message)
+	browser.call("set_audio_muted", true)
+	browser.set("url", target)
+	return true
+
+
+func _on_web_loading_progress(progress: float) -> void:
+	_web_status = "Caricamento: %d%%" % roundi(progress * 100.0)
+
+
+func _on_web_status_message(message: String) -> void:
+	if not message.is_empty():
+		_web_status = message
+
+
+## Back, forward, reload and stop-loading are kept separate from VHS transport.
+func web_command(command: String) -> void:
+	if _web_browser == null:
+		return
+	match command:
+		"back":
+			if bool(_web_browser.call("can_go_back")):
+				_web_browser.call("go_back")
+		"forward":
+			if bool(_web_browser.call("can_go_forward")):
+				_web_browser.call("go_forward")
+		"reload":
+			_web_browser.call("reload")
+		"stop":
+			_web_browser.call("stop_loading")
+		"close":
+			close_web()
+
+
+func close_web() -> void:
+	if _web_browser != null:
+		if _web_browser.has_method("set_audio_muted"):
+			_web_browser.call("set_audio_muted", true)
+		if _web_browser.has_method("stop_loading"):
+			_web_browser.call("stop_loading")
+	_web_browser = null
+	if is_instance_valid(_web_emitter):
+		_web_emitter.queue_free()
+	_web_emitter = null
+	_web_url = ""
+	_web_status = "Browser chiuso."
+
+
+func is_web_active() -> bool:
+	return _web_browser != null
+
+
+func get_web_browser() -> Object:
+	return _web_browser
+
+
+func get_web_url() -> String:
+	return _web_url
+
+
+func get_web_status() -> String:
+	return _web_status
+
+
+## Move captured browser PCM through a second built-in 3D emitter. The normal
+## VCR/VLC emitter and its Meta XR Audio backend remain untouched.
+func _pump_web_audio() -> void:
+	if _web_browser == null or not is_instance_valid(_web_emitter):
+		return
+	var tv := _watching_tv()
+	var audible := tv != null and tv.is_on() and _feed_video
+	if not audible:
+		_web_browser.call("set_audio_muted", true)
+		_web_emitter.set_volume(0.0)
+		_web_emitter.clear_speaker_positions()
+		_web_emitter.clear_emit_position()
+		_web_emitter.clear_emit_direction()
+		return
+
+	_web_browser.call("set_audio_muted", false)
+	_web_emitter.set_volume(_volume_linear)
+	var unit := float(tv.call("get_audio_unit_size")) if tv.has_method("get_audio_unit_size") else -1.0
+	_web_emitter.unit_size = unit if unit > 0.0 else UNIT_SIZE
+	if tv.has_method("get_speaker_positions"):
+		var speakers: PackedVector3Array = tv.call("get_speaker_positions")
+		if speakers.size() >= 2:
+			_web_emitter.set_speaker_positions(speakers[0], speakers[1])
+		else:
+			_web_emitter.set_emit_position(tv.global_position)
+	else:
+		_web_emitter.set_emit_position(tv.global_position)
+	if tv.has_method("is_sound_external") and tv.is_sound_external():
+		_web_emitter.clear_emit_direction()
+	elif tv.has_method("get_screen_normal"):
+		_web_emitter.set_emit_direction(tv.get_screen_normal(), tv.get_screen_up())
+	var playback := _web_emitter.get_generator_playback()
+	if playback != null:
+		_web_browser.call("push_audio_to_playback", playback)
 
 
 ## Part of the TV contract: the set's mono switch, applied to the tape's own
@@ -1127,7 +1320,11 @@ func set_audio_channel_mode(mode: int) -> void:
 ## socket. A different object after a resolution change, so the set re-reads it
 ## per frame.
 func get_video_texture() -> Texture2D:
-	if _vlc == null or not is_playing or _blank or not _feed_video:
+	if not _feed_video:
+		return null
+	if _web_browser != null:
+		return _web_browser as Texture2D
+	if _vlc == null or not is_playing or _blank:
 		return null
 	return _vlc.get_texture()
 
@@ -1139,7 +1336,8 @@ func get_video_texture() -> Texture2D:
 ## The set owns the material; this only says what to run in it. That is the whole
 ## of what the deck used to build, install and keep in step by hand.
 func get_video_stage(_tv: Node) -> Dictionary:
-	if not vcr_effect_enabled:
+	# A browser renders its own page; the VHS shader remains exclusive to tape.
+	if _web_browser != null or not vcr_effect_enabled:
 		return {}
 	return {"shader": VCR_SHADER, "params": _vcr_params}
 
