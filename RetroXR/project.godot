@@ -1209,3 +1209,8 @@ openxr/extensions/meta/composition_layer_settings/main_projection_layer/filterin
 openxr/extensions/meta/dynamic_resolution=false
 openxr/extensions/androidxr/dynamic_resolution=false
 openxr/extensions/meta/dynamic_resolution.vrsreprodoff=false
+
+# Godot CEF must capture audio so browser sound can be routed through the TV's
+# spatial AudioStreamGenerator instead of leaking directly to the system output.
+[godot_cef]
+audio/enable_audio_capture=true
