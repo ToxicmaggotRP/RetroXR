@@ -17,6 +17,8 @@ signal ignore_gravity_toggled(enabled: bool)
 signal scan_speed_changed(value: float)
 ## A VHS shader uniform was changed (pname, value). Applied live to the screen.
 signal vcr_param_changed(pname, value)
+signal web_open_requested(url: String)
+signal web_command_requested(command: String)
 signal close_requested
 
 # ── Palette (matches CoreOptions2D) ─────────────────────────────────────────────
@@ -51,6 +53,10 @@ var _scan_val_lbl: Label = null
 # VHS shader controls, keyed by uniform name → {slider, val_label, fmt}.
 var _vhs_sliders: Dictionary = {}
 var _pixelate_check: VRToggle = null
+var _web_url_edit: LineEdit = null
+var _web_open_button: Button = null
+var _web_status_label: Label = null
+var _web_command_buttons: Array[Button] = []
 # Guard so populate() doesn't re-emit effect_toggled when it sets the checkbox.
 var _suppress_signal := false
 
@@ -101,6 +107,7 @@ func _build_ui() -> void:
 
 	_build_option_rows()
 	_build_vhs_tab(tabs)
+	_build_web_tab(tabs)
 	_tabs = tabs
 	# Debug: the tape, the player and the audio it decodes (VCRPlayer.debug_state).
 	var dbg_outer := VBoxContainer.new()
@@ -117,6 +124,80 @@ func _build_ui() -> void:
 		var shown := tabs.get_current_tab_control()
 		var scrolls := shown.find_children("*", "ScrollContainer", true, false) if shown else []
 		_active_scroll = scrolls[0] as ScrollContainer if not scrolls.is_empty() else null)
+
+
+## Browser controls live on the same VCR that feeds the TV's composite input.
+## The page itself is rendered on the TV glass, not in this floating control panel.
+func _build_web_tab(tabs: TabContainer) -> void:
+	var outer := VBoxContainer.new()
+	outer.name = "Web"
+	tabs.add_child(outer)
+
+	var help := Label.new()
+	help.text = "Open a web page on the connected TV. Point at the screen to click; after clicking, the keyboard is sent to the page."
+	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	help.add_theme_color_override("font_color", COLOR_ROW)
+	outer.add_child(help)
+
+	_web_url_edit = LineEdit.new()
+	_web_url_edit.placeholder_text = "https://www.youtube.com/"
+	_web_url_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_web_url_edit.clear_button_enabled = true
+	outer.add_child(_web_url_edit)
+
+	_web_open_button = Button.new()
+	_web_open_button.text = "Open on TV"
+	_web_open_button.custom_minimum_size = Vector2(0, 48)
+	outer.add_child(_web_open_button)
+	_web_open_button.pressed.connect(_emit_web_open)
+	_web_url_edit.text_submitted.connect(func(_value: String) -> void: _emit_web_open())
+
+	var controls := GridContainer.new()
+	controls.columns = 3
+	controls.add_theme_constant_override("h_separation", 6)
+	controls.add_theme_constant_override("v_separation", 6)
+	outer.add_child(controls)
+	for spec: Array in [
+		["Back", "back"], ["Forward", "forward"], ["Reload", "reload"],
+		["Stop loading", "stop"], ["Close browser", "close"],
+	]:
+		var button := Button.new()
+		button.text = str(spec[0])
+		button.custom_minimum_size = Vector2(0, 44)
+		controls.add_child(button)
+		button.pressed.connect(_emit_web_command.bind(str(spec[1])))
+		_web_command_buttons.append(button)
+
+	_web_status_label = Label.new()
+	_web_status_label.text = "Install Godot CEF to enable the Web tab."
+	_web_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_web_status_label.add_theme_color_override("font_color", COLOR_ROW)
+	outer.add_child(_web_status_label)
+
+
+func _emit_web_open() -> void:
+	if _web_url_edit != null:
+		web_open_requested.emit(_web_url_edit.text)
+
+
+func _emit_web_command(command: String) -> void:
+	web_command_requested.emit(command)
+
+
+## Sync the browser controls without changing the text while a page is being
+## edited. Availability means the native addon and audio-capture setting exist.
+func populate_web(url: String, available: bool, active: bool, status: String) -> void:
+	if _web_url_edit != null and not url.is_empty():
+		_web_url_edit.text = url
+	if _web_open_button != null:
+		_web_open_button.disabled = not available
+	for button: Button in _web_command_buttons:
+		button.disabled = not active
+	if _web_status_label != null:
+		_web_status_label.text = status if not status.is_empty() else (
+			"Browser attivo." if active else
+			"Web non disponibile: installa Godot CEF e abilita l'audio capture."
+		)
 
 
 func _build_option_rows() -> void:
