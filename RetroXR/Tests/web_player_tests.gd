@@ -3,6 +3,7 @@ extends "res://Tests/test_suite.gd"
 
 const VCR_SCRIPT = preload("res://Scripts/Objects/media/vcr_player.gd")
 const WEB_SURFACE_SCRIPT = preload("res://Scripts/Objects/tv/tv_web_surface.gd")
+const SPATIAL_EMITTER_SCRIPT = preload("res://Scripts/Audio/spatial_audio_emitter.gd")
 
 
 func _ready() -> void:
@@ -41,4 +42,21 @@ func _run() -> void:
 		Vector2(-1.0, -1.0), "pointer/rejects points outside the screen")
 	_eq(WEB_SURFACE_SCRIPT.screen_to_pixel(Vector2.ZERO, Vector2.ZERO, texture),
 		Vector2(-1.0, -1.0), "pointer/rejects zero-sized screens")
+	await _test_browser_audio_generator()
 	_finish()
+
+
+func _test_browser_audio_generator() -> void:
+	var emitter := SPATIAL_EMITTER_SCRIPT.new() as SpatialAudioEmitter
+	emitter.force_builtin_backend = true
+	add_child(emitter)
+	await get_tree().process_frame
+	var stream := AudioStreamGenerator.new()
+	stream.mix_rate = float(AudioServer.get_mix_rate())
+	stream.buffer_length = 0.25
+	_ok(emitter.set_generator_stream(stream),
+		"audio/installs a browser-owned generator stream")
+	_ok(emitter.get_generator_playback() != null,
+		"audio/exposes the active generator playback ring")
+	emitter.queue_free()
+	await get_tree().process_frame
