@@ -2,7 +2,7 @@
 ## texture. It is created only while the selected AV source is a web-enabled
 ## MediaTransport; it never replaces the TV's normal screen material or CRT stage.
 class_name TVWebSurface
-extends Area3D
+extends StaticBody3D
 
 const POINTER_LAYER := VRSlider.POINTABLE_LAYER
 
