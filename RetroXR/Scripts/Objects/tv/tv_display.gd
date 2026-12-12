@@ -110,6 +110,10 @@ var _rf_static_material: ShaderMaterial = null
 var _poweron_tween: Tween = null
 var _poweron_rest_scale := Vector3.ONE
 
+## Browser pointer surface, present only while the selected input is a Web VCR.
+var _web_surface: TVWebSurface = null
+var _web_surface_browser: Object = null
+
 
 func setup(tv: RetroTV) -> void:
 	_tv = tv
@@ -174,6 +178,7 @@ func update_screen_source() -> void:
 	# aspect button appeared dead. Static is still a material of the tuner's own:
 	# snow fills the whole tube whatever shape the picture would have been.
 	if _tv.is_on() and _tv.showing_broadcast() and _tv.tuner() != null:
+		_clear_web_surface()
 		var tex := _tv.tuner().picture_texture()
 		if tex != null:
 			_show_sampled(_crt_screen_material(), tex)
@@ -190,6 +195,7 @@ func update_screen_source() -> void:
 	# blue no-signal screen would read as a fault every time you stepped past it.
 	# When the channel does match, the host owns the glass and this falls through.
 	if _tv.is_on() and _tv.current_source == RetroTV.Source.RF and not _tv.panel().rf_tuned():
+		_clear_web_surface()
 		var snow := rf_static()
 		if _tv.screen_mesh().get_surface_override_material(0) != snow:
 			drop_sampled()
@@ -206,6 +212,7 @@ func update_screen_source() -> void:
 	# host was still live, counted any ShaderMaterial as a picture, and kept a list
 	# of which blank states were safe to reclaim while the set was off.
 	if not _tv.is_on():
+		_clear_web_surface()
 		if _tv.screen_mesh().get_surface_override_material(0) != _dark_material:
 			drop_sampled()
 			_paint(_dark_material)
@@ -281,6 +288,13 @@ func update_crt() -> void:
 ## _extract_texture, _crt_wrapped and an unwrap ordered against every handover.
 func _pull_from_selected() -> bool:
 	var host := _tv.panel().selected_system()
+	# The web pointer is created only for the selected web page. Other AV sources
+	# retain the original display/input behaviour and cannot inherit browser focus.
+	if host != null and host.has_method("sends_video_to") and not host.sends_video_to(_tv):
+		host = null
+	var browser: Object = host.call("get_web_browser") if host != null \
+		and host.has_method("get_web_browser") else null
+	_sync_web_surface(browser)
 	var tex: Texture2D = null
 	# Being ON this input is not the same as SENDING a picture to it. The set
 	# files a machine on a video input as soon as any cord lands there, on
@@ -292,8 +306,6 @@ func _pull_from_selected() -> bool:
 	# texture unless a picture cord reached the set (VCRPlayer._feed_video); a
 	# console's accessor hands the core's frame to anyone who asks, so the guard
 	# has to be here as well as there. Asked of the source, per set.
-	if host != null and host.has_method("sends_video_to") and not host.sends_video_to(_tv):
-		host = null
 	if host != null and host.has_method("get_video_texture"):
 		tex = host.get_video_texture()
 	if tex == null:
@@ -323,6 +335,32 @@ func _pull_from_selected() -> bool:
 		mat = _crt_screen_material()
 	_show_sampled(mat, tex)
 	return true
+
+
+## Keep the pointer collider in step with the source currently sampled onto the
+## glass. The browser Texture2D itself remains owned by the VCR.
+func _sync_web_surface(browser: Object) -> void:
+	if browser == null:
+		_clear_web_surface()
+		return
+	if is_instance_valid(_web_surface) and _web_surface_browser == browser:
+		return
+	_clear_web_surface()
+	var screen := _tv.screen_mesh()
+	if screen == null:
+		return
+	_web_surface = TVWebSurface.new()
+	_web_surface.name = "TVWebSurface"
+	_web_surface.setup(browser, screen)
+	screen.add_child(_web_surface)
+	_web_surface_browser = browser
+
+
+func _clear_web_surface() -> void:
+	if is_instance_valid(_web_surface):
+		_web_surface.queue_free()
+	_web_surface = null
+	_web_surface_browser = null
 
 
 ## Install one of the set's own materials and point it at a texture. The one place
