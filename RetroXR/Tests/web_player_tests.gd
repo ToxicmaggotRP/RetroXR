@@ -36,7 +36,7 @@ func _run() -> void:
 	_eq(WEB_SURFACE_SCRIPT.screen_to_pixel(Vector2(-0.5, 0.5), screen, texture),
 		Vector2(0.0, 0.0), "pointer/maps the top-left corner")
 	_eq(WEB_SURFACE_SCRIPT.screen_to_pixel(Vector2(0.5, -0.5), screen, texture),
-		Vector2(1280.0, 720.0), "pointer/maps the bottom-right corner")
+		Vector2(1279.0, 719.0), "pointer/maps the bottom-right pixel")
 	_eq(WEB_SURFACE_SCRIPT.screen_to_pixel(Vector2(0.51, 0.0), screen, texture),
 		Vector2(-1.0, -1.0), "pointer/rejects points outside the screen")
 	_eq(WEB_SURFACE_SCRIPT.screen_to_pixel(Vector2.ZERO, Vector2.ZERO, texture),
