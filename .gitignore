@@ -36,6 +36,9 @@ RetroXR/vlc-godot/*.pdb
 
 *.apk
 
+# Optional Godot CEF runtime addon (downloaded by Tools/download/download_godot_cef.py)
+RetroXR/addons/godot_cef/
+
 # Godot-specific ignores
 .import/
 export.cfg
