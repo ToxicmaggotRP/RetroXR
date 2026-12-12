@@ -212,6 +212,11 @@ func _ready() -> void:
 	_update_name_label()
 
 
+func _exit_tree() -> void:
+	close_web()
+	super._exit_tree()
+
+
 func _update_name_label() -> void:
 	if _name_label:
 		_name_label.text = vcr_label.to_upper()
