@@ -52,7 +52,8 @@ static func screen_to_pixel(local: Vector2, screen_size: Vector2,
 	var v := 0.5 - local.y / screen_size.y
 	if u < 0.0 or u > 1.0 or v < 0.0 or v > 1.0:
 		return Vector2(-1.0, -1.0)
-	return Vector2(u * float(texture_size.x - 1), v * float(texture_size.y - 1))
+	return Vector2(minf(u * float(texture_size.x), float(texture_size.x - 1)), \
+		minf(v * float(texture_size.y), float(texture_size.y - 1)))
 
 
 func pointer_event(event: XRToolsPointerEvent) -> void:
