@@ -66,6 +66,33 @@ jobs:
       # --editor --quit does NOT wait for the filesystem scan (it quits after
       # init); --import is the mode that waits. The editor passes then rebuild
       # the global class cache the suites resolve their class_names through.
+      # Godot CEF is an optional browser dependency. Install the exact Windows
+      # x86_64 runtime in CI so the browser GDExtension is actually loaded by the
+      # same Godot binary that will parse and test the project.
+      - name: Install and preflight Godot CEF (Windows x86_64)
+        shell: pwsh
+        run: |
+          python Tools/download/download_godot_cef.py
+          if ($LASTEXITCODE -ne 0) { throw "Could not download the pinned Godot CEF addon" }
+
+          & $env:GODOT --headless --editor --path RetroXR -- --godot-cef-install=x86_64-pc-windows-msvc 2>&1 |
+            Tee-Object -FilePath cef-install.log
+          if ($LASTEXITCODE -ne 0) { Get-Content cef-install.log; throw "Godot CEF runtime installation failed" }
+          if (-not (Select-String -Path cef-install.log -Pattern "GODOT_CEF_INSTALL_OK" -Quiet)) {
+            Get-Content cef-install.log
+            throw "Godot CEF installer did not report its success marker"
+          }
+
+          # A fresh process is required after installation because the browser
+          # descriptor is published when the setup editor exits/restarts.
+          & $env:GODOT --headless --editor --path RetroXR -- --godot-cef-check=x86_64-pc-windows-msvc 2>&1 |
+            Tee-Object -FilePath cef-check.log
+          if ($LASTEXITCODE -ne 0) { Get-Content cef-check.log; throw "Godot CEF runtime preflight failed" }
+          if (-not (Select-String -Path cef-check.log -Pattern "GODOT_CEF_CHECK_OK" -Quiet)) {
+            Get-Content cef-check.log
+            throw "Godot CEF preflight did not report its success marker"
+          }
+
       - name: Import the project
         shell: bash
         run: |
