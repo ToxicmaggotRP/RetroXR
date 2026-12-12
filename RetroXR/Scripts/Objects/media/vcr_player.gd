@@ -995,6 +995,9 @@ func play() -> void:
 	if _vlc == null:
 		push_error("[VCRPlayer] VlcPlayer unavailable (extension not loaded)")
 		return
+	# Explicitly returning to tape playback closes the browser source.
+	if _web_browser != null:
+		close_web()
 	_ensure_recordings()
 	if _recordings.is_empty():
 		# A playlist naming nothing that is still there. Said on the set, because
