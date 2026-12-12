@@ -25,6 +25,10 @@ const _MUTE_DB := -80.0
 
 var _use_sdk := false
 var _volume := 1.0
+## Browser audio capture needs an AudioStreamGeneratorPlayback. Web emitters set
+## this before entering the tree so they use the built-in 3D audio backend even
+## when the optional Meta XR Audio SDK is present.
+var force_builtin_backend := false
 
 # Engine.register_singleton from a GDExtension does not create a GDScript global
 # identifier the way an autoload does, so the singleton has to be fetched and
@@ -97,7 +101,7 @@ func _ready() -> void:
 
 
 func _choose_backend() -> void:
-	_use_sdk = _sdk_available()
+	_use_sdk = not force_builtin_backend and _sdk_available()
 	if _use_sdk:
 		_voice_l = _mx.create_voice()
 		if speaker_separation > 0.0:
@@ -496,6 +500,24 @@ func set_volume(volume: float) -> void:
 		_send_gain(_volume * _dist_factor)
 	elif _player != null:
 		_player.volume_db = _MUTE_DB if _volume <= 0.0 else linear_to_db(_volume)
+
+
+## Replace the fallback generator with a browser-owned generator stream.
+## The browser writes captured PCM into this player's playback ring; the player
+## still owns the 3D attenuation and position. Only valid on the built-in backend.
+func set_generator_stream(stream: AudioStreamGenerator) -> bool:
+	if _use_sdk or not is_instance_valid(_player) or stream == null:
+		return false
+	_player.stop()
+	_player.stream = stream
+	_player.play()
+	_playback = _player.get_stream_playback()
+	return _playback != null
+
+
+## The active fallback playback ring, for a producer such as Godot CEF.
+func get_generator_playback() -> AudioStreamGeneratorPlayback:
+	return _playback
 
 
 func get_volume() -> float:
